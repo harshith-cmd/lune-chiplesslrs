@@ -157,6 +157,7 @@ static bool spectrum_acquire(unsigned n, unsigned rate, const uint32_t **data, u
 #include "elrs_uid.h"
 #include "rover_link.h"
 #include "rover_motor.h"
+#include "rover_eyes.h"
 #include "rover.h"
 
 static bool capture(unsigned n, unsigned divider, unsigned format) {
@@ -177,6 +178,7 @@ static void handle_command(char *line) {
     if (burst_gpio_command(line)) return;
     if (elrs_uid_command(line)) return;
     if (motor_command(line)) return;
+    if (eyes_command(line)) return;
 #ifdef RING_PROBE
     if (ring_probe_command(line)) return;
 #endif

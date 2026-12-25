@@ -122,6 +122,7 @@ static void rover_say(const char *format, unsigned a, unsigned b, unsigned c, un
 static void rover_sleep(void) {
     motor_stop(NULL);
     rover_guard(false);
+    eyes_sleep();
     while (!gpio_get_level(ROVER_BUTTON)) vTaskDelay(pdMS_TO_TICKS(20));
     vTaskDelay(pdMS_TO_TICKS(100));
     esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ull << ROVER_BUTTON, ESP_GPIO_WAKEUP_GPIO_LOW);
@@ -144,7 +145,10 @@ static bool rover_find(rover_link_t *l, int64_t *heard) {
     frequency_mhz = 2396 + ELRS_SYNC_CHANNEL;
     prepare_rx();
     rover_tuned = -1;
+    eyes_look(0, 0, false);
+    eyes_pace(50);
     for (;;) {
+        eyes_step(280); /* at most 6 ms between two captures */
         int64_t now = esp_timer_get_time(), start;
         rover_feed();
         rover_power(now, *heard);
@@ -189,8 +193,14 @@ static bool rover_find(rover_link_t *l, int64_t *heard) {
 static bool rover_follow(rover_link_t *l, int64_t *heard) {
     int64_t told = esp_timer_get_time();
     uint16_t us[ELRS_CHANNELS] = {0};
-    unsigned asked = 0, received = 0, bits = 0, busy = 6000, decode_us = 0;
+    unsigned asked = 0, received = 0, bits = 0, busy = 6000, decode_us = 0, drawn = 0;
+    eyes_pace(120);
     for (;;) {
+        /* The eyes cost a packet each time, so at most one in four goes to them. */
+        if (++drawn >= 4 && eyes_due()) {
+            drawn = 0;
+            eyes_step(260);
+        }
         int64_t now = esp_timer_get_time(), start;
         rover_feed();
         rover_power(now, *heard);
@@ -232,6 +242,8 @@ static bool rover_follow(rover_link_t *l, int64_t *heard) {
             if ((p.data[0] & 3) == 0 && link_settled(l)) {
                 elrs_channels(p.data, 0, 1, false, us);
                 motor_packet(us);
+                const int x = ((int)us[0] - 1500) / 5, y = ((int)us[1] - 1500) / 5;
+                eyes_look(x, y, x > 5 || x < -5 || y > 5 || y < -5);
             }
         } else
             link_missed(l);
@@ -245,12 +257,16 @@ static void rover_autostart(void) {
     static rover_link_t link;
     int64_t heard = esp_timer_get_time();
     if (!motor_begin()) return;
+    (void)eyes_begin();
     gpio_set_direction(ROVER_BUTTON, GPIO_MODE_INPUT);
     gpio_pullup_en(ROVER_BUTTON);
-    if (!elrs_uid_load(link.uid)) { /* not set up: only the button and the sleep timer */
+    if (!elrs_uid_load(link.uid)) { /* not set up: only the eyes, the button and the sleep timer */
+        eyes_pace(33);
+        eyes_say("NO BINDING", 600000);
         while (!burst_serial_waiting()) {
             rover_power(esp_timer_get_time(), heard);
-            vTaskDelay(pdMS_TO_TICKS(50));
+            eyes_step(1200);
+            vTaskDelay(pdMS_TO_TICKS(10));
         }
         return;
     }

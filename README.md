@@ -11,13 +11,15 @@ at 3 m and drives from the right stick.
 
 ## Changes
 
-All in `esp-sdr-main/main/targets/esp32c3/`; `fixes.patch` holds the same diff.
+All in `esp-sdr-main/main/targets/esp32c3/`; `fixes.patch` holds the three link fixes as a diff
+against upstream.
 
 | File | Change |
 | --- | --- |
 | `c3_lora.c` | The two upchirps before the data peak one bin above the preamble. `c3l_track` aligned them to bin 0, which put every data symbol one bin off, so every tracked packet failed. |
 | `rover_link.h` | Only a sync packet may start a link. A stick packet from the channel next to the sync channel got through the channel filter and started the link at the wrong hop index. |
 | `rover.h` | While following, a valid sync packet that disagrees with the hop index restarts the link from that packet. |
+| `rover_eyes.h`, `rover_font.h` | The animated OLED eyes of the stock Lun-E RC firmware (wake-up, blinking, looking where the stick points, falling asleep), ported from `eyes.cpp`. There is no spare time in the receive loop, so each redraw costs a packet: about 100 of 125 a second get through with the eyes on. `EYES?` and `EYES MOOD <0-5>` over serial. |
 
 `rover.h.diag` and `receiver.c.diag` are the diagnostic versions used to find these
 (`RDBG`, `RDUMP`, `RHIST`, `RTRACE`, `RSCAN` commands). They are not built.
@@ -40,6 +42,7 @@ is the unmodified upstream image. See `lun-e-rc/README.md` for setup, serial com
 
 - `lun-e-rc/tests` still model the old behaviour (reference chirps at bin 0, links started from
   stick packets) and have not been updated or rerun.
+- The falling-asleep animation and the `NO BINDING` caption have not been watched on a display yet.
 - The link now waits for a sync packet, so it can take longer to start (about 15 s on the bench).
 - With the radio right beside the rover the receiver clips. Keep it a metre or more away.
 
