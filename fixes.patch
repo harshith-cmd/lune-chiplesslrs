@@ -1,0 +1,50 @@
+--- esp-sdr-main/main/targets/esp32c3/c3_lora.c.orig	2026-12-25 19:43:13.907760279 +0530
++++ esp-sdr-main/main/targets/esp32c3/c3_lora.c	2026-12-25 19:43:31.149543055 +0530
+@@ -227,7 +227,9 @@
+     int error[2];
+     for (int i = 0; i < 2; i++) {
+         if (peak(c, expected + C3L_REF_Q * (C3L_SYMBOL / 4) + i * C3L_SYMBOL, mirrored, false, &error[i]) < 0) return false;
+-        error[i] = wrap(error[i], 16384);
++        /* Measured on a RadioMaster T8L: these two upchirps peak one bin above the preamble, like
++         * data symbols of value 0. Aligning them to bin 0 put every data symbol one bin off. */
++        error[i] = wrap(error[i] - 256, 16384);
+     }
+     /* A bin late is a chip late. If the two disagree, one was hit by interference. */
+     int d = error[0] - error[1], off = (error[0] + error[1]) / 2;
+--- esp-sdr-main/main/targets/esp32c3/rover_link.h.orig	2026-12-25 19:55:25.260581674 +0530
++++ esp-sdr-main/main/targets/esp32c3/rover_link.h	2026-12-25 19:55:25.270577772 +0530
+@@ -49,12 +49,11 @@
+ static inline bool link_begin(rover_link_t *l, const c3l_packet_t *p, int64_t time, bool mirrored) {
+     const int slot = elrs_check(p->data, l->uid, LINK_HOP);
+     const uint8_t *d = p->data;
+-    if (slot < 0) return false;
+-    if (slot > 0) {
+-        l->number = (uint32_t)slot - 1;
+-        l->base = 0;
+-        l->open = 7;
+-    } else if ((d[0] & 3) == 2 && d[4] == l->uid[1] && d[5] == l->uid[2] && d[1] < ELRS_HOPS && d[1] % LINK_BLOCK == 0) {
++    /* Only a sync packet may start a link: it is sent on the sync channel alone and names its hop
++     * index. A stick packet does neither, and on a RadioMaster T8L at 3 m one from the channel next
++     * to the sync channel got through the channel filter and started the link at the wrong index. */
++    if (slot != 0) return false;
++    if ((d[0] & 3) == 2 && d[4] == l->uid[1] && d[5] == l->uid[2] && d[1] < ELRS_HOPS && d[1] % LINK_BLOCK == 0) {
+         l->number = d[2] & 3;
+         l->base = 0;
+         l->open = (uint8_t)(1u << d[1] / LINK_BLOCK);
+--- esp-sdr-main/main/targets/esp32c3/rover.h.orig	2026-12-25 19:05:21.977467777 +0530
++++ esp-sdr-main/main/targets/esp32c3/rover.h	2026-12-25 20:02:08.329076742 +0530
+@@ -217,7 +217,13 @@
+         asked++;
+         c3l_packet_t p;
+         const int32_t expected = (int32_t)(link_time(l, n) - start * C3L_US);
+-        const bool good = captured && c3l_track(&c, expected, l->mirrored, &p) && link_valid(l, n, &p);
++        const bool tracked = captured && c3l_track(&c, expected, l->mirrored, &p);
++        const bool good = tracked && link_valid(l, n, &p);
++        /* A sync packet that disagrees with the hop index is right and the index is wrong. */
++        if (tracked && !good && (p.data[0] & 3) == 2 && link_begin(l, &p, start * C3L_US + p.start, l->mirrored)) {
++            *heard = start;
++            continue;
++        }
+         if (good) {
+             received++;
+             bits += p.fixed;
