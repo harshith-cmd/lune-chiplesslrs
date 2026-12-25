@@ -129,11 +129,29 @@ static void rover_sleep(void) {
     esp_wifi_stop();
     esp_deep_sleep_start();
 }
-/* Called several times a second. Does not return when it is time to sleep. */
+/* Called several times a second. Does not return when it is time to sleep. The button as on the
+ * Lun-E RC firmware: a click is the next expression of the eyes, holding it for 1.5 s is sleep. */
 static void rover_power(int64_t now, int64_t heard) {
-    static int64_t pressed;
-    if (gpio_get_level(ROVER_BUTTON)) pressed = 0;
-    else if (!pressed) pressed = now;
+    static int64_t pressed, released;
+    static bool clicked, held = true; /* the press that woke the board is not a click */
+    const bool down = !gpio_get_level(ROVER_BUTTON);
+    if (held) {
+        held = down;
+        pressed = 0;
+    } else if (down) {
+        if (!pressed) pressed = now;
+    } else {
+        if (pressed && now - pressed > 25000 && now - pressed < 600000) {
+            clicked = true;
+            released = now;
+        }
+        pressed = 0;
+    }
+    if (clicked && !down && now - released > 350000) {
+        clicked = false;
+        eyes_mood((eyes.mood + 1u) % EYES_MOODS);
+        eyes.next_frame = eyes_ms(); /* show it at once */
+    }
     if ((pressed && now - pressed > 1500000) || now - heard > ROVER_SLEEP_US) rover_sleep();
 }
 

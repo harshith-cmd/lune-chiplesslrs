@@ -5,6 +5,8 @@
  * eyes_step(bytes), which draws a frame when one is due and sends at most that many bytes of what
  * changed since the last one, at 22.5 us a byte. Without a display every call returns at once.
  *
+ * A click of the button moves on to the next expression (rover_power in rover.h).
+ *
  *   EYES?            EYES <0|1> mood: is a display fitted, and the expression
  *   EYES MOOD <0-5>  normal, happy, sad, angry, sleepy, surprised */
 #include <math.h>
