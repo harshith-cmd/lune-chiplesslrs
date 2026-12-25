@@ -35,14 +35,19 @@ Flash the app only, which keeps the binding and motor settings:
 
     python -m esptool --chip esp32c3 --port PORT write-flash 0x10000 build-c3/esp_sdr.bin
 
-`LunE-ChiplessLRS-app-fixed.bin` is that app image, prebuilt. `lun-e-rc/LunE-ChiplessLRS-full.bin`
+`LunE-ChiplessLRS-app-fixed.bin` is that app image, prebuilt. The same build can be flashed from the
+browser at [whybit.in/flash](https://whybit.in/flash/) ("Lun-E RC × ExpressLRS"), which also has
+pop-ups for the binding phrase and the motor directions. `lun-e-rc/LunE-ChiplessLRS-full.bin`
 is the unmodified upstream image. See `lun-e-rc/README.md` for setup, serial commands and backup.
 
 ## Known gaps
 
 - `lun-e-rc/tests` still model the old behaviour (reference chirps at bin 0, links started from
   stick packets) and have not been updated or rerun.
-- The falling-asleep animation, the `NO BINDING` caption and the button click have not been tried on a rover yet.
+- Flashing from the browser and setting the binding there work on one rover. The motor setup
+  pop-up, the falling-asleep animation, the `NO BINDING` caption and the button click have not been
+  confirmed on a rover yet.
+- Flashing from the browser with "erase device" ticked clears the binding and the motor settings.
 - The link now waits for a sync packet, so it can take longer to start (about 15 s on the bench).
 - With the radio right beside the rover the receiver clips. Keep it a metre or more away.
 
