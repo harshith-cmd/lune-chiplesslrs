@@ -3,7 +3,7 @@
  * Included by receiver.c.
  *
  * The controller is the one of the Lun-E Balance firmware (tilt.cpp, balance.cpp), and it reads
- * the values that firmware saved (NVS space "balance": gains, trim, motor flags, gyro bias), so a
+ * the values that firmware saved (NVS space "balance": gains, trim, motor and display flags, gyro bias), so a
  * robot tuned over Bluetooth needs no second tuning. Flash this app at 0x10000 over that firmware
  * and the values stay.
  *
@@ -68,7 +68,8 @@ static struct {
     float kp, ki, kd, kv, vtau, maxlean, db, maxout, trim, tau, fwd, turn;
     uint8_t swap, rev_a, rev_b, have_bias;
     float bias[3];
-} bal_set = {0.05f, 0.5f, 0.001f, 14, 0.67f, 5, 0.1f, 1, -3.7f, 0.5f, 0.6f, 0.15f, 0, 0, 0, 0, {0, 0, 0}};
+    uint8_t flip; /* the display is mounted upside down; that firmware's default, and its `flip` command */
+} bal_set = {0.05f, 0.5f, 0.001f, 14, 0.67f, 5, 0.1f, 1, -3.7f, 0.5f, 0.6f, 0.15f, 0, 0, 0, 0, {0, 0, 0}, 1};
 
 typedef struct {
     const char *name;
@@ -168,6 +169,7 @@ static void bal_load(void) {
     if (nvs_get_u8(nvs, "swap", &flag) == ESP_OK) bal_set.swap = flag != 0;
     if (nvs_get_u8(nvs, "revA", &flag) == ESP_OK) bal_set.rev_a = flag != 0;
     if (nvs_get_u8(nvs, "revB", &flag) == ESP_OK) bal_set.rev_b = flag != 0;
+    if (nvs_get_u8(nvs, "flip", &flag) == ESP_OK) bal_set.flip = flag != 0;
     bal_set.have_bias = nvs_get_u8(nvs, "gbOk", &flag) == ESP_OK && flag;
     for (unsigned i = 0; i < 3; i++) {
         char key[4] = {'g', 'b', (char)('0' + i), 0};
@@ -523,8 +525,8 @@ static bool motor_command(const char *line) {
     if (!strcmp(line, "BAL?")) {
         (void)motor_begin();
         for (unsigned i = 0; i < BAL_PARAMS; i++) bal_print(h, sizeof(h), bal_params[i].name, *bal_params[i].value);
-        snprintf(h, sizeof(h), "BAL motors swap %u reva %u revb %u, gyro bias %s, IMU %s\n", bal_set.swap, bal_set.rev_a,
-                 bal_set.rev_b, bal_set.have_bias ? "saved" : "not saved", bal.imu_ok ? "ok" : "MISSING");
+        snprintf(h, sizeof(h), "BAL motors swap %u reva %u revb %u, display flip %u, gyro bias %s, IMU %s\n", bal_set.swap,
+                 bal_set.rev_a, bal_set.rev_b, bal_set.flip, bal_set.have_bias ? "saved" : "not saved", bal.imu_ok ? "ok" : "MISSING");
         reply(h);
         snprintf(h, sizeof(h), "BAL last stop: %s\n", bal.stopped);
         reply(h);

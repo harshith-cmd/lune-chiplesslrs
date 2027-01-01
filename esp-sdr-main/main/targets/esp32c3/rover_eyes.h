@@ -348,6 +348,9 @@ static bool eyes_begin(void) {
     static const uint8_t setup[] = {0xae, 0xd5, 0x80, 0xa8, 0x3f, 0xd3, 0x00, 0x40, 0x8d, 0x14, 0x20, 0x00, 0xa1, 0xc8,
                                     0xda, 0x12, 0x81, 200,  0xd9, 0xf1, 0xdb, 0x40, 0x2e, 0xa4, 0xa6};
     if (!eyes_command_bytes(setup, sizeof(setup))) return false;
+#ifdef LUNE_BALANCE /* the way up that the Lun-E Balance firmware saved */
+    if (bal_set.flip && !eyes_command_bytes((const uint8_t[]){0xa0, 0xc0}, 2)) return false;
+#endif
     memset(eyes_shown, 0xff, sizeof(eyes_shown)); /* unknown: the first frame sends everything */
     memset(eyes_new, 0, sizeof(eyes_new));
     eyes.page = eyes.column = 0;
