@@ -329,10 +329,17 @@ static bool eyes_begin(void) {
                                            .clk_source = I2C_CLK_SRC_DEFAULT,
                                            .glitch_ignore_cnt = 7,
                                            .flags.enable_internal_pullup = true};
+#ifdef LUNE_BALANCE /* the IMU is on the same wires, and keeps them if there is no display */
+    (void)wires;
+    if (!(bus = bal_i2c_bus())) return false;
+#else
     if (i2c_new_master_bus(&wires, &bus) != ESP_OK) return false;
+#endif
     const i2c_device_config_t panel = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = EYES_ADDR, .scl_speed_hz = 400000};
     if (i2c_master_probe(bus, EYES_ADDR, 50) != ESP_OK || i2c_master_bus_add_device(bus, &panel, &eyes_dev) != ESP_OK) {
+#ifndef LUNE_BALANCE
         (void)i2c_del_master_bus(bus);
+#endif
         return false;
     }
     (void)burst_gpio_claim(EYES_SDA); /* out of reach of the GPIO command */

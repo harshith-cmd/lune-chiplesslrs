@@ -156,7 +156,11 @@ static bool spectrum_acquire(unsigned n, unsigned rate, const uint32_t **data, u
 #include "elrs_link.h"
 #include "elrs_uid.h"
 #include "rover_link.h"
+#ifdef LUNE_BALANCE
+#include "rover_balance.h"
+#else
 #include "rover_motor.h"
+#endif
 #include "rover_eyes.h"
 #include "rover.h"
 
@@ -216,11 +220,15 @@ static void handle_command(char *line) {
 void app_main(void) {
     esp_log_level_set("*", ESP_LOG_NONE);
     esp_err_t e = nvs_flash_init();
+#ifndef LUNE_BALANCE /* there the tuned values of another firmware live in it: run without, do not erase */
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         e = nvs_flash_init();
     }
     ESP_ERROR_CHECK(e);
+#else
+    (void)e;
+#endif
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 8192, .rx_buffer_size = 8192};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
     ESP_ERROR_CHECK(esp_event_loop_create_default());

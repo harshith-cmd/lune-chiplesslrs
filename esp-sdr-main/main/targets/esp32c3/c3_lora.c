@@ -25,6 +25,8 @@
 
 typedef struct { int32_t re, im; } c32_t;
 
+void (*c3l_between)(void);
+
 /* I sits in bits 0-9 and the negated Q in bits 10-19. */
 #define I10(w) ((int32_t)((w) << 22) >> 22)
 #define Q10(w) ((int32_t)((w) << 12) >> 22)
@@ -213,6 +215,7 @@ static bool payload(const c3l_capture_t *c, bool mirrored, c3l_packet_t *p) {
     p->symbols = 0;
     for (unsigned i = 0, at = 0; i < C3L_SYMBOLS; i++, at += 6) {
         int32_t bits[6];
+        if (c3l_between) c3l_between();
         if (!soft_symbol(c, p->start + C3L_DATA_Q * (C3L_SYMBOL / 4) + (int32_t)i * C3L_SYMBOL, mirrored, bits)) continue;
         p->symbols++;
         for (unsigned b = 0; b < 6 && at + b < 128; b++) soft[(at + b) & 15][(at + b) >> 4] = bits[b];
@@ -245,6 +248,7 @@ bool c3l_search(const c3l_capture_t *c, bool mirrored, c3l_packet_t *p) {
     const int32_t end = (int32_t)(13 * c->pairs);
     int previous = -1000, fine = 0, run = 0;
     for (int32_t at = 13 * WINDOW; at + C3L_SYMBOL < end; at += C3L_SYMBOL) {
+        if (c3l_between) c3l_between();
         if (peak(c, at, mirrored, false, &fine) < 0) break;
         const int d = wrap(fine - previous, 16384);
         run = previous != -1000 && d > -300 && d < 300 ? run + 1 : 1;

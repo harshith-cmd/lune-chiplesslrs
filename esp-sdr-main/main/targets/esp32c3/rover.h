@@ -101,6 +101,9 @@ static bool rover_capture(int64_t when, c3l_capture_t *c, int64_t *start) {
     uint32_t *const low = ROVER_RAM, *const high = ROVER_RAM + ROVER_HALF;
     for (unsigned i = ROVER_SWITCH - 100; i < ROVER_HALF; i++) low[i] = high[i] = ROVER_MARK;
     rx_filter_apply();
+#ifdef LUNE_BALANCE
+    balance_gate(when);
+#endif
     while (esp_timer_get_time() < when) {}
     const bool done = rover_run(start);
     rx_filter_restore();
@@ -123,6 +126,9 @@ static void rover_sleep(void) {
     motor_stop(NULL);
     rover_guard(false);
     eyes_sleep();
+#ifdef LUNE_BALANCE
+    bal_imu_sleep();
+#endif
     while (!gpio_get_level(ROVER_BUTTON)) vTaskDelay(pdMS_TO_TICKS(20));
     vTaskDelay(pdMS_TO_TICKS(100));
     esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ull << ROVER_BUTTON, ESP_GPIO_WAKEUP_GPIO_LOW);
@@ -131,6 +137,18 @@ static void rover_sleep(void) {
 }
 /* Called several times a second. Does not return when it is time to sleep. The button as on the
  * Lun-E RC firmware: a click is the next expression of the eyes, holding it for 1.5 s is sleep. */
+#ifdef LUNE_BALANCE
+/* There the button arms and disarms, and it never sleeps while it balances. */
+static void rover_power(int64_t now, int64_t heard) {
+    if (balance_button(now) || (now - heard > BAL_IDLE_US && now - bal.used_us > BAL_IDLE_US)) rover_sleep();
+}
+#define ROVER_LEAD_US BAL_LEAD_US
+#define rover_eyes_step(budget) do { balance_poll(); if (!balance_busy()) eyes_step(budget); } while (0)
+#else
+#define ROVER_LEAD_US 0
+#define rover_eyes_step(budget) eyes_step(budget)
+#define balance_poll()
+#define balance_say()
 static void rover_power(int64_t now, int64_t heard) {
     static int64_t pressed, released;
     static bool clicked, held = true; /* the press that woke the board is not a click */
@@ -154,6 +172,7 @@ static void rover_power(int64_t now, int64_t heard) {
     }
     if ((pressed && now - pressed > 1500000) || now - heard > ROVER_SLEEP_US) rover_sleep();
 }
+#endif
 
 /* Wait on the sync channel for a packet. Returns false when there is serial input. */
 static bool rover_find(rover_link_t *l, int64_t *heard) {
@@ -166,7 +185,7 @@ static bool rover_find(rover_link_t *l, int64_t *heard) {
     eyes_look(0, 0, false);
     eyes_pace(50);
     for (;;) {
-        eyes_step(280); /* at most 6 ms between two captures */
+        rover_eyes_step(280); /* at most 6 ms between two captures */
         int64_t now = esp_timer_get_time(), start;
         rover_feed();
         rover_power(now, *heard);
@@ -174,6 +193,7 @@ static bool rover_find(rover_link_t *l, int64_t *heard) {
         if (now - told > 1000000) {
             told = now;
             rover_say("SEARCH %u %u\n", captures, signals, 0, 0, 0, 0);
+            balance_say();
             vTaskDelay(1);
             now = esp_timer_get_time();
         }
@@ -217,7 +237,7 @@ static bool rover_follow(rover_link_t *l, int64_t *heard) {
         /* The eyes cost a packet each time, so at most one in four goes to them. */
         if (++drawn >= 4 && eyes_due()) {
             drawn = 0;
-            eyes_step(260);
+            rover_eyes_step(260);
         }
         int64_t now = esp_timer_get_time(), start;
         rover_feed();
@@ -226,19 +246,26 @@ static bool rover_follow(rover_link_t *l, int64_t *heard) {
         if (now - *heard > (link_settled(l) ? LOST_US : 400000)) return true;
         if (now - told > 1000000) {
             told = now;
+#ifdef LUNE_BALANCE /* the channels it drives with: yaw and throttle */
+            rover_say("LINK %u %u %u %u CH %u %u\n", received, asked, decode_us, received ? bits / received : 0, us[3], us[2]);
+#else
             rover_say("LINK %u %u %u %u CH %u %u\n", received, asked, decode_us, received ? bits / received : 0, us[0], us[1]);
+#endif
             asked = received = bits = 0;
+            balance_say();
             vTaskDelay(1);
             now = esp_timer_get_time();
         }
         const int64_t lead = (int64_t)TRACK_FROM_US * C3L_US;
-        uint32_t n = link_next(l, (now + 60) * C3L_US - lead);
+        balance_poll();
+        uint32_t n = link_next(l, (now + 60 + ROVER_LEAD_US) * C3L_US - lead);
         if ((int)link_channel(l, n) != rover_tuned) {
-            n = link_next(l, (now + 60 + TUNE_US) * C3L_US - lead);
+            n = link_next(l, (now + 60 + ROVER_LEAD_US + TUNE_US) * C3L_US - lead);
             rover_tune(link_channel(l, n));
         }
         c3l_capture_t c;
         const bool captured = rover_capture((link_time(l, n) + lead) / C3L_US, &c, &start);
+        balance_poll();
         const int64_t done = esp_timer_get_time();
         /* Settle on the next channel while this packet is decoded. */
         rover_tune(link_channel(l, link_next(l, (done + busy) * C3L_US - lead)));
@@ -260,7 +287,11 @@ static bool rover_follow(rover_link_t *l, int64_t *heard) {
             if ((p.data[0] & 3) == 0 && link_settled(l)) {
                 elrs_channels(p.data, 0, 1, false, us);
                 motor_packet(us);
+#ifdef LUNE_BALANCE /* the left stick drives it */
+                const int x = ((int)us[3] - 1500) / 5, y = ((int)us[2] - 1500) / 5;
+#else
                 const int x = ((int)us[0] - 1500) / 5, y = ((int)us[1] - 1500) / 5;
+#endif
                 eyes_look(x, y, x > 5 || x < -5 || y > 5 || y < -5);
             }
         } else
@@ -283,12 +314,21 @@ static void rover_autostart(void) {
         eyes_say("NO BINDING", 600000);
         while (!burst_serial_waiting()) {
             rover_power(esp_timer_get_time(), heard);
+#ifdef LUNE_BALANCE /* it balances without a radio too */
+            rover_eyes_step(280);
+            vTaskDelay(1);
+#else
             eyes_step(1200);
             vTaskDelay(pdMS_TO_TICKS(10));
+#endif
         }
+        motor_stop(NULL);
         return;
     }
     elrs_hop_sequence(link.uid, link.sequence);
+#ifdef LUNE_BALANCE
+    c3l_between = balance_poll;
+#endif
     rover_guard(true);
     while (rover_find(&link, &heard) && rover_follow(&link, &heard)) {}
     motor_stop(NULL);

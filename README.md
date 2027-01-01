@@ -21,6 +21,37 @@ against upstream.
 | `rover.h` | While following, a valid sync packet that disagrees with the hop index restarts the link from that packet. |
 | `rover_eyes.h`, `rover_font.h` | The animated OLED eyes of the stock Lun-E RC firmware (wake-up, blinking, looking where the stick points, falling asleep), ported from `eyes.cpp`. There is no spare time in the receive loop, so each redraw costs a packet: about 100 of 125 a second get through with the eyes on. A click of the button moves to the next expression; holding it for 1.5 s is still sleep. `EYES?` and `EYES MOOD <0-5>` over serial. |
 
+## Lun-E Balance over ExpressLRS (experimental)
+
+`rover_balance.h` turns the same firmware into a receiver for the Lun-E Balance, the two-wheeled
+self-balancing robot on a Lun-E RC board with an MPU6050. It is built with `-DLUNE_BALANCE=ON` and
+takes the place of `rover_motor.h`. Brought up on 1 January 2027 on one robot with the same T8L:
+it balances and drives, asking for and receiving 62 to 63 packets a second with the control loop
+at 250 Hz (longest gap between two ticks 4.4 ms, a tick takes 0.65 ms).
+
+- The controller is the one of the Lun-E Balance Bluetooth firmware, and it reads the values that
+  firmware saved (NVS space `balance`: gains, trim, motor flags, gyro bias). Tune the robot with
+  that firmware first, then flash this app over it at 0x10000 without erasing. There is no Bluetooth
+  here, and no command for the motor flags.
+- The receiver masks interrupts for 2 ms at a time, so the control tick is called from the receive
+  loop: between the symbols of the decoder (`c3l_between`), while waiting for a capture, and ahead
+  of a capture that it would otherwise fall into. The radio then asks for every second packet.
+- Left stick: throttle (channel 3) is forward and back with the middle as stop, yaw (channel 4)
+  turns. Each stick counts only once it has been in or through the middle while the robot
+  balances, because a throttle without a spring rests anywhere. Channel 5 high arms, low disarms;
+  a click of the button does the same, holding it for 1.5 s is sleep.
+- The eyes hold still while it balances: drawing them would take the time of the control loop.
+- `BAL?` lists the values, `BAL <name> <value>` sets and saves one. Any serial input stops the
+  receiver and the motors, as on the rover.
+
+Build, in `esp-sdr-main`, and flash the app only:
+
+    idf.py -B build-c3-balance -DIDF_TARGET=esp32c3 -DSDKCONFIG=build-c3-balance/sdkconfig -DSDKCONFIG_DEFAULTS=sdkconfig.defaults.esp32c3 -DLUNE_BALANCE=ON build
+    python -m esptool --chip esp32c3 --port PORT write-flash 0x10000 build-c3-balance/esp_sdr.bin
+
+`LunE-Balance-ChiplessLRS-app.bin` is that app image, prebuilt. It has only run started by the
+bootloader and partition table of the Lun-E Balance firmware (Arduino, app at 0x10000).
+
 `rover.h.diag` and `receiver.c.diag` are the diagnostic versions used to find these
 (`RDBG`, `RDUMP`, `RHIST`, `RTRACE`, `RSCAN` commands). They are not built.
 

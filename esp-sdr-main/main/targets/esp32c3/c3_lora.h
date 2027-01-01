@@ -31,6 +31,10 @@ typedef struct {
     uint8_t failed;  /* too few symbols or too many disagreements */
 } c3l_packet_t;
 
+/* If set, called between symbols, about every 0.2 ms of decoding, so that the caller can do
+ * something that cannot wait for a whole packet. */
+extern void (*c3l_between)(void);
+
 /* Both need 2 KiB of stack. mirrored: the transmitter inverts IQ. */
 
 /* Packet with a start known to within 25 chips: uses the two upchirps before the data. */
