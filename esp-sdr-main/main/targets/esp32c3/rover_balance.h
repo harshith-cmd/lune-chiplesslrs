@@ -63,12 +63,12 @@
 
 enum { BAL_DISARMED, BAL_WAITING, BAL_BALANCING };
 
-/* Defaults as tuned on the robot on 2026-12-31. */
+/* Defaults as tuned on the robot by 2027-01-01, the same as the Lun-E Balance firmware's. */
 static struct {
     float kp, ki, kd, kv, vtau, maxlean, db, maxout, trim, tau, fwd, turn;
     uint8_t swap, rev_a, rev_b, have_bias;
     float bias[3];
-} bal_set = {0.05f, 0.5f, 0.001f, 10, 0.67f, 4, 0.08f, 1, -5.8f, 0.5f, 0.6f, 0.15f, 0, 0, 0, 0, {0, 0, 0}};
+} bal_set = {0.05f, 0.5f, 0.001f, 14, 0.67f, 5, 0.1f, 1, -3.7f, 0.5f, 0.6f, 0.15f, 0, 0, 0, 0, {0, 0, 0}};
 
 typedef struct {
     const char *name;
