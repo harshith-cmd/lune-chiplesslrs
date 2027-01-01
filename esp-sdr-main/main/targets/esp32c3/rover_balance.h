@@ -68,8 +68,8 @@ static struct {
     float kp, ki, kd, kv, vtau, maxlean, db, maxout, trim, tau, fwd, turn;
     uint8_t swap, rev_a, rev_b, have_bias;
     float bias[3];
-    uint8_t flip; /* the display is mounted upside down; that firmware's default, and its `flip` command */
-} bal_set = {0.05f, 0.5f, 0.001f, 14, 0.67f, 5, 0.1f, 1, -3.7f, 0.5f, 0.6f, 0.15f, 0, 0, 0, 0, {0, 0, 0}, 1};
+    uint8_t flip; /* the display is mounted upside down; that firmware's `flip` command */
+} bal_set = {0.05f, 0.5f, 0.001f, 14, 0.67f, 5, 0.1f, 1, -3.7f, 0.5f, 0.6f, 0.15f, 0, 1, 0, 0, {0, 0, 0}, 0};
 
 typedef struct {
     const char *name;
